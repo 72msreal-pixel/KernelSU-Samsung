@@ -69,14 +69,28 @@ jobs:
           echo "keystore=$(base64 -w 0 pr-key.jks)" >> $GITHUB_OUTPUT
 
       - name: Extract certificate hash and size
-        if: github.event_name == 'pull_request'
         id: extract
         env:
-          STORE_PASS: ${{ steps.gen.outputs.keystore_password }}
+          PR_STORE_PASS: ${{ steps.gen.outputs.keystore_password }}
+          PROD_KEYSTORE: ${{ secrets.KEYSTORE }}
+          PROD_STORE_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          PROD_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            STORE_PASS="$PR_STORE_PASS"
+            ALIAS=pr-key
+          elif [ -n "$PROD_KEYSTORE" ]; then
+            echo "$PROD_KEYSTORE" | base64 -d > pr-key.jks
+            STORE_PASS="$PROD_STORE_PASS"
+            ALIAS="$PROD_KEY_ALIAS"
+          else
+            echo "::error::Missing KEYSTORE secret"
+            exit 1
+          fi
+
           # Export DER certificate
           keytool -exportcert \
-            -alias pr-key \
+            -alias "$ALIAS" \
             -keystore pr-key.jks \
             -storepass "$STORE_PASS" \
             -file pr-cert.der
